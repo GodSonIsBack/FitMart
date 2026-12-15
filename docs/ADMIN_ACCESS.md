@@ -8,7 +8,8 @@ Admin access in FitMart v2.0.0 is a **Firebase custom claim**:
 
 There is no admin UID list, no admin email, and no environment variable that
 grants admin rights. The claim is set on the Firebase user record and arrives in
-the user's signed ID token, which both the server and the client verify.
+the user's signed ID token. The client reads the claim to decide which pages
+to show. The server verifies the token and enforces access.
 
 ## Why claims instead of UIDs
 
@@ -20,8 +21,9 @@ The previous implementation read `ADMIN_UID`, `SUPER_ADMIN_UID`,
 - impossible to revoke without a redeploy; and
 - bypassable by a development email check.
 
-A custom claim is issued by Firebase, signed, verified by the Admin SDK, and can
-be revoked instantly.
+Changing the claim affects newly issued ID tokens. Removing the claim does
+not invalidate an existing token. The API can still accept that token until
+it expires.
 
 ## Grant or revoke access
 
@@ -39,9 +41,8 @@ npm run admin:claim -- <uid-or-email> --revoke
 
 The script accepts either a Firebase UID or an email address.
 
-**The affected user must sign out and sign in again** before the claim appears
-in their ID token. The client reads the claim on each auth state change, so a
-page refresh is not enough.
+After granting or revoking access, ask the user to **sign out and sign in
+again** to get a fresh ID token. A page refresh may reuse a cached token.
 
 ## How it is enforced
 
@@ -50,7 +51,8 @@ page refresh is not enough.
 | Token verification | `server/middleware/requireAuth.ts` | Verifies the Firebase ID token, rejects unverified email addresses, exposes `req.user` |
 | Admin check | `server/middleware/requireAdmin.ts` | Requires `req.user.admin === true`; otherwise `403` |
 | Profile ownership | `server/routes/user.js` | `isAdminUser()` reads the same claim, so admins can act on other profiles |
-| Client guard | `client/src/components/AdminRoute.jsx` | Reads `getIdTokenResult().claims.admin` from the signed-in user |
+| Client auth state | `client/src/auth/useAuth.js` | Reads the ID token claims and sets `isAdmin` only when `claims.admin === true` |
+| Client guard | `client/src/components/AdminRoute.jsx` | Uses `isAdmin` to decide whether to render admin pages |
 | Client redirect | `client/src/components/NonAdminRoute.jsx` | Sends claim-holding admins to `/admin/dashboard` |
 | Login routing | `client/src/pages/Authentication.jsx` | Sends claim-holding admins to the dashboard after sign-in |
 
